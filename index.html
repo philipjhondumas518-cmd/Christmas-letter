@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@1&display=swap" rel="stylesheet">
+<title>For you</title>
+<style>
+html,body{height:100%;margin:0;background:#06070a;color:#efe6d6;font-family:Consolas,Menlo,monospace}
+main{height:100%;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px}
+canvas{flex:1;min-height:0;width:100%;object-fit:contain}
+nav{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+button{font:inherit;background:none;color:inherit;border:1px solid #3a3f4d;padding:10px 20px;cursor:pointer}
+button:hover,button:focus-visible{border-color:#f5bd2f;color:#f5bd2f}
+#open{border-color:#f5bd2f;animation:nudge 1.8s ease-in-out infinite}
+@keyframes nudge{50%{transform:translateY(-4px)}}
+dialog{border:0;padding:0;background:none;width:min(92vw,420px);overflow:visible}
+dialog::backdrop{background:#000c}
+.env{position:relative;height:210px;background:#c9a77a;margin-top:35vh;cursor:pointer;transition:opacity .4s .9s}
+.flap{position:absolute;inset:0 0 auto;height:120px;background:#b48f62;clip-path:polygon(0 0,100% 0,50% 100%);transform-origin:top;transition:transform .7s}
+.seal{position:absolute;left:50%;top:90px;transform:translateX(-50%);width:58px;height:58px;border-radius:48% 52% 46% 54%;background:radial-gradient(circle at 35% 30%,#a8453a,#5e1a14);color:#e9b9a0;font:32px/58px serif;text-align:center;box-shadow:0 3px 6px #0007;transition:opacity .3s}
+.hint{position:absolute;bottom:18px;width:100%;text-align:center;color:#3d2c18}
+.opening .flap{transform:rotateX(180deg)}
+.opening .seal{opacity:0}
+.opening .env{opacity:0}
+.paper{display:none;color:#3b2614;padding:34px 28px;max-height:75vh;overflow:auto;font:italic 17px/1.75 "IM Fell English","Palatino Linotype",Georgia,serif;white-space:pre-wrap;box-sizing:border-box;
+background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.035' numOctaves='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .28 0 0 0 0 .08 0 0 0 .9 -.22'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)'/%3E%3C/svg%3E"),#e6d2a6;
+box-shadow:inset 0 0 18px #7a4a17,inset 0 0 60px #9b6a2c99,0 8px 30px #000a;border-radius:3px 7px 4px 9px}
+.read .env{display:none}
+.read .paper{display:block;animation:rise .6s}
+.read button{display:block;margin:12px auto;color:#efe6d6}
+dialog>button{display:none}
+@keyframes rise{from{opacity:0;transform:translateY(40px)}}
+</style>
+</head>
+<body>
+<main>
+  <canvas id="c" width="1080" height="1920" aria-label="Bouquet of butterfly blossoms assembling one by one, drawn with tiny letters"></canvas>
+  <nav><button id="open">&#9993; You have a letter</button></nav>
+</main>
+
+<dialog id="d">
+  <div class="env" role="button" tabindex="0" aria-label="Open the letter">
+    <div class="flap"></div><div class="seal">&#10047;</div><div class="hint">tap to open</div>
+  </div>
+  <div class="paper" id="paper"></div>
+  <button id="close">Close</button>
+</dialog>
+
+<script>
+// ===== YOUR LETTER =====
+const LETTER = `merry christmas! i hope you're having a wonderful day and that this season brings you lots of happiness.
+
+i'm really glad i got to know you, and i hope you know how much i appreciate having you around. i genuinely like the way you are, the way you talk, the way you act, and even the little things you probably don't notice about yourself. there's just something about you that makes you different from everyone else, and i can't really explain it.
+
+sometimes, i have things i want to tell you, but i always end up keeping them to myself because i'm afraid that things might change between us, and honestly, i don't want to lose the friendship we have. i guess i'm just happy having you in my life, even if there are things i can't bring myself to say.
+
+i hope you always find reasons to smile, even on your hardest days, and i hope you never feel the need to change because i like you just the way you are.
+
+thank you for being part of my year, and i hope we get to make more memories together.
+
+merry christmas, and take care always!`;
+// =======================
+const c=document.getElementById('c'),x=c.getContext('2d');
+const mk=(w,h)=>{const e=document.createElement('canvas');e.width=w;e.height=h;return e;};
+const CELL=6;
+const art=mk(540,960),a=art.getContext('2d');
+const low=mk(1080/CELL,1920/CELL),lo=low.getContext('2d');
+const lay=mk(1080,1920),l=lay.getContext('2d');
+const tex=mk(1080,1920),tx=tex.getContext('2d');
+tx.font='bold 7px monospace';tx.textBaseline='top';
+for(let j=0;j<320;j++){const w='bloom*flutter~wish.'.repeat(16).slice(j*5%19);
+  tx.fillStyle='#000b';tx.fillText(w,1,j*CELL+1);tx.fillStyle='#fff7';tx.fillText(w,0,j*CELL);}
+
+const clamp=v=>Math.max(0,Math.min(1,v));
+const ease=v=>1-Math.pow(1-clamp(v),3);
+const back=v=>{v=clamp(v)-1;return 1+v*v*(2.7*v+1.7);};
+let seed=5;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+
+function leafShape(g,len,w,c0,c1,notch){
+  const gr=g.createLinearGradient(0,0,len,0);gr.addColorStop(0,c0);gr.addColorStop(1,c1);
+  g.fillStyle=gr;g.beginPath();g.moveTo(0,0);g.bezierCurveTo(len*.3,-w,len*1.05,-w*1.1,len-notch,0);
+  g.bezierCurveTo(len*1.05,w*1.1,len*.3,w,0,0);g.fill();
+  g.strokeStyle='#2a103855';g.lineWidth=2;g.stroke();
+}
+
+// bawat bulaklak ay nabubuo petal by petal
+const PAL=[['#6a3fa0','#d9b8ff'],['#3a4fb0','#b4c8ff'],['#b04a86','#ffc2e2'],['#8d80b8','#fbf6ff']];
+function blossom(px,py,r,pal,p,spin){
+  if(p<=0)return;const [c0,c1]=PAL[pal];
+  a.save();a.translate(px,py);a.rotate(spin);
+  [[5,1,0],[5,.68,.63]].forEach(([n,size,off],ring)=>{
+    for(let i=0;i<n;i++){const k=back((p*1.5-(ring*n+i)*.09));if(k<=0)continue;
+      a.save();a.rotate(i/n*6.283+off);a.scale(k,k);leafShape(a,r*size,r*size*.55,c0,c1,r*.12);
+      a.strokeStyle='#ffffff77';a.lineWidth=1.5;a.beginPath();a.moveTo(r*.2,0);a.lineTo(r*size*.7,0);a.stroke();a.restore();}
+  });
+  const q=ease(p*2-1);a.fillStyle='#ffd36a';
+  for(let i=0;i<9;i++){const t=i*2.4,d=Math.sqrt(i/9)*r*.27;a.beginPath();a.arc(Math.cos(t)*d,Math.sin(t)*d,3.2*q,0,7);a.fill();}
+  a.restore();
+}
+
+// ayos ng bouquet: hugis bilog na bahagyang pahaba
+const FL=[];
+for(let i=0;i<46;i++){const q=i*2.39996,d=Math.sqrt((i+.5)/46);
+  FL.push({x:270+Math.cos(q)*d*172+(rnd()-.5)*16,y:345+Math.sin(q)*d*158+(rnd()-.5)*16,r:28+rnd()*15,pal:[0,0,1,2,3][Math.floor(rnd()*5)],spin:rnd()*6});}
+const ORDER=FL.map((f,i)=>i).sort((i,j)=>FL[j].y-FL[i].y);
+ORDER.forEach((i,n)=>FL[i].at=2+n*.11);
+FL.sort((p,q)=>p.y-q.y);
+
+function paper(pts,c0,c1,c2){const g=a.createLinearGradient(70,0,470,0);
+  g.addColorStop(0,c0);g.addColorStop(.45,c1);g.addColorStop(.6,c0);g.addColorStop(1,c2);
+  a.fillStyle=g;a.beginPath();a.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=4)a.quadraticCurveTo(...pts.slice(i,i+4));a.fill();
+  a.strokeStyle='#f3d58a';a.lineWidth=5;a.stroke();}
+function wrapper(f,k){a.save();a.translate(270,720);a.scale(k,.3+.7*k);a.translate(-270,-720);a.globalAlpha=k;f();a.restore();}
+
+function scene(t){
+  a.clearRect(0,0,540,960);
+  const w=ease(t/1.3),sw=Math.sin(t*.8)*6;
+  wrapper(()=>paper([270,735, 130,610, 50,350+sw, 75,335, 55,235, 140,255, 150,140, 230,190, 275+sw,110, 320,190, 400,135, 400,255, 490,235, 465,345, 495,350-sw, 410,610, 270,735],'#3b1d4f','#8a5a9e','#2a1238'),w);
+  FL.forEach((f,i)=>{const g=ease((t-.8-i*.035)/1);if(!g)return;
+    const ex=270+(f.x+sw-270)*g,ey=710+(f.y-710)*g;
+    a.strokeStyle=i%2?'#4f7d58':'#35603f';a.lineWidth=5;a.beginPath();a.moveTo(270,725);a.quadraticCurveTo(270,540,ex,ey);a.stroke();
+    if(i%3==0){a.save();a.translate((270+ex)/2,(715+ey)/2);a.rotate(f.x<270?-2.3:-.85);leafShape(a,75*g,19*g,'#264d34','#7fae72',0);a.restore();}});
+  FL.forEach((f,i)=>{const p=(t-f.at)/1.1;if(p<=0)return;const fall=1-ease(p);
+    blossom(f.x+sw+Math.sin(i+t)*2+fall*Math.cos(i*2.4)*130,f.y-fall*260,f.r,f.pal,clamp(p),f.spin+fall*4);});
+  wrapper(()=>{
+    paper([270,745, 140,600, 62,365+sw, 170,520, 325,585, 250,690, 270,745],'#4a2660','#a574b8','#35184a');
+    paper([270,745, 410,600, 478,360-sw, 380,530, 195,610, 295,700, 270,745],'#44225a','#9a6aae','#2a1238');
+    paper([250,720, 210,780, 180,890, 225,860, 270,900, 315,860, 360,890, 330,780, 290,720, 270,735, 250,720],'#3b1d4f','#8a5a9e','#2a1238');
+  },w);
+  const rb=back((t-7.3)/.9);if(rb>0){a.save();a.translate(270,722);a.scale(rb,rb);a.lineCap='round';
+    for(const [wd,col] of [[18,'#9b7428'],[12,'#f0cd73'],[3,'#fff2c4']]){a.strokeStyle=col;a.lineWidth=wd;a.beginPath();
+      for(const s of [-1,1]){a.moveTo(0,0);a.bezierCurveTo(s*95,-75,s*130,35,0,0);a.moveTo(0,0);a.bezierCurveTo(s*50,40,s*20,100,s*70+sw*s,165);}a.stroke();}
+    a.fillStyle='#f0cd73';a.beginPath();a.arc(0,0,14,0,7);a.fill();a.restore();}
+}
+
+const BF=[[118,188,1.05,-.35],[430,200,.95,.4],[300,305,.7,-.1],[62,430,.62,-.6],[478,430,.75,.55],[215,125,.45,.2],[380,100,.38,-.3],[140,610,.42,-.45],[425,600,.5,.3]];
+function butterfly(px,py,size,tilt,flap,alpha){
+  x.save();x.translate(px*2,py*2);x.rotate(tilt);x.scale(size*2,size*2);x.globalAlpha=alpha;
+  x.shadowColor='#8fd8ff';x.shadowBlur=22;
+  for(const s of [-1,1]){x.save();x.scale(s*flap,1);
+    for(const [ang,len,wd] of [[-.6,66,34],[.65,45,27]]){x.save();x.rotate(ang);
+      leafShape(x,len,wd,'#fff1c9dd',ang<0?'#5fc4f5cc':'#b48cffcc',4);
+      x.shadowBlur=0;x.strokeStyle='#ffffffcc';x.lineWidth=1.3;x.beginPath();x.stroke();
+      for(const v of [-.55,-.2,.2,.55]){x.beginPath();x.moveTo(3,0);x.quadraticCurveTo(len*.5,v*wd*.5,len*.85,v*wd);x.stroke();}
+      x.restore();}
+    x.restore();}
+  x.fillStyle='#ffe3a3';x.beginPath();x.ellipse(0,4,3.5,19,0,0,7);x.fill();
+  x.strokeStyle='#ffe3a3';x.lineWidth=1.5;x.beginPath();x.moveTo(0,-13);x.quadraticCurveTo(-5,-29,-13,-32);x.moveTo(0,-13);x.quadraticCurveTo(5,-29,13,-32);x.stroke();
+  x.restore();
+}
+
+function render(t){
+  scene(t);
+  lo.clearRect(0,0,low.width,low.height);lo.drawImage(art,0,0,low.width,low.height);
+  l.globalCompositeOperation='source-over';l.clearRect(0,0,1080,1920);l.imageSmoothingEnabled=false;l.drawImage(low,0,0,1080,1920);
+  l.globalCompositeOperation='source-atop';l.drawImage(tex,0,0);
+  const bg=x.createRadialGradient(540,700,50,540,800,1200);bg.addColorStop(0,'#1d1030');bg.addColorStop(.6,'#090611');bg.addColorStop(1,'#030206');
+  x.fillStyle=bg;x.fillRect(0,0,1080,1920);
+  for(let i=0;i<160;i++){x.globalAlpha=.25+.6*Math.abs(Math.sin(t*1.3+i));x.fillStyle=i%4?'#fff1d0':'#bcd4ff';const s=2+i%3*2;
+    x.fillRect((i*197.3)%1080,(i*331.7)%1800,s,s);}
+  x.globalAlpha=1;x.drawImage(lay,0,0);
+  x.globalCompositeOperation='lighter';x.globalAlpha=.22;x.drawImage(low,0,0,1080,1920);x.globalAlpha=1;x.globalCompositeOperation='source-over';
+  BF.forEach(([bx,by,s,tl],i)=>{const p=ease((t-6.6-i*.32)/1.5);if(!p)return;
+    const side=bx<270?-1:1,q=1-p;
+    const flap=.35+.65*Math.abs(Math.cos(t*(q>.05?9:2.2)+i));
+    butterfly(bx+side*330*q+Math.sin(t+i)*7,by-220*q+Math.sin(t*1.7+i)*9+Math.sin(q*9)*40*q,s,tl+Math.sin(t+i)*.08,flap,.92*clamp(p*3));});
+  for(let i=0;i<22;i++){const u=(t*.07+i*.137)%1,g=Math.pow(Math.max(0,Math.sin(t*2+i*1.9)),6);if(g<.05||t<5)continue;
+    const px=(150+(i*263)%800),py=1300-u*1000,r=26*g;x.fillStyle='#fff6da';
+    x.fillRect(px-r,py-1.5,r*2,3);x.fillRect(px-1.5,py-r,3,r*2);}
+}
+
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let start=performance.now(),last=0;
+function loop(now){requestAnimationFrame(loop);if(now-last<45)return;last=now;render((now-start)/1000);}
+still?render(14):requestAnimationFrame(loop);
+
+const d=document.getElementById('d'),env=d.querySelector('.env');
+document.getElementById('paper').textContent=LETTER;
+document.getElementById('open').onclick=()=>{d.className='';d.showModal();};
+let timer;
+env.onclick=()=>{d.className='opening';timer=setTimeout(()=>d.className='read',1300);};
+env.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();env.click();}};
+d.onclose=()=>clearTimeout(timer);
+document.getElementById('close').onclick=()=>d.close();
+</script>
+</body>
+</html>
